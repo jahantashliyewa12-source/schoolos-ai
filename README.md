@@ -1,0 +1,1 @@
+# schoolos-ai
