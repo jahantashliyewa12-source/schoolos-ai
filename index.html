@@ -266,6 +266,30 @@ function logout(){ state.user = null; show('s-school'); }
 
 // PWA: регистрация service worker
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-</script>
+const API_URL = 'https://floral-glitter-2f4c.jahantashliyewa12.workers.dev';
+const history = [];
+async function ask(text){
+  if (!text.trim()) return;
+  addMsg('user', text); $('q').value = '';
+  const wait = document.createElement('div');
+  wait.className = 'msg agent'; wait.textContent = 'Думаю…';
+  $('chat').appendChild(wait);
+  history.push({role:'user', content:text});
+  try {
+    const r = await fetch(API_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({messages: history.slice(-10), role: state.role, school: state.school})
+    });
+    const j = await r.json();
+    wait.remove();
+    const reply = j.reply || agentReply(text);
+    history.push({role:'assistant', content: reply});
+    addMsg('agent', reply);
+  } catch (e) {
+    wait.remove();
+    addMsg('agent', agentReply(text) + ' (ИИ-сервер недоступен, показан демо-ответ)');
+  }
+}</script>
 </body>
 </html>
