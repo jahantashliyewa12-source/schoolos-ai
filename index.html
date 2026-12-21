@@ -35,7 +35,28 @@ button.voice{background:#16a34a}
 .row input{flex:1}
 .row button{width:auto;margin:0;padding:12px 16px}
 </style>
-</head>
+<script>
+(function(){
+  function icon(s){
+    var c=document.createElement('canvas'); c.width=c.height=s; var x=c.getContext('2d'); x.scale(s/512,s/512);
+    x.fillStyle='#2563eb'; x.fillRect(0,0,512,512); x.fillStyle='#fff';
+    x.beginPath(); x.moveTo(256,150); x.lineTo(110,215); x.lineTo(256,280); x.lineTo(402,215); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(176,262); x.lineTo(176,325); x.bezierCurveTo(176,352,336,352,336,325); x.lineTo(336,262); x.lineTo(256,298); x.closePath(); x.fill();
+    x.fillRect(384,222,12,86); x.beginPath(); x.arc(390,316,14,0,7); x.fill();
+    x.fillStyle='#fde68a'; x.beginPath(); x.moveTo(392,92); x.lineTo(403,126); x.lineTo(437,137); x.lineTo(403,148); x.lineTo(392,182); x.lineTo(381,148); x.lineTo(347,137); x.lineTo(381,126); x.closePath(); x.fill();
+    return c.toDataURL('image/png');
+  }
+  try {
+    var base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, '');
+    var m = {name:'SchoolOS AI', short_name:'SchoolOS', id:base, start_url:base, scope:base, display:'standalone',
+      background_color:'#2563eb', theme_color:'#2563eb', lang:'ru',
+      icons:[{src:icon(192),sizes:'192x192',type:'image/png',purpose:'any'},{src:icon(512),sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
+    document.querySelector('link[rel=manifest]').href = URL.createObjectURL(new Blob([JSON.stringify(m)],{type:'application/manifest+json'}));
+    var l = document.querySelector('link[rel=icon]'); l.type='image/png'; l.href = icon(192);
+    var a = document.querySelector('link[rel=apple-touch-icon]'); if (a) a.href = icon(192);
+  } catch(e) {}
+})();
+</script></head>
 <body>
 <header><h1>SchoolOS AI</h1><span id="who" style="font-size:13px"></span></header>
 
