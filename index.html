@@ -319,6 +319,133 @@ async function ask(text){
     wait.remove();
     addMsg('agent', agentReply(text) + ' (ИИ-сервер недоступен, показан демо-ответ)');
   }
-}</script>
+}
+// ===== Данные школы и SMS-рассылка (данные хранятся только на этом телефоне) =====
+(function(){
+  const css = document.createElement('style');
+  css.textContent = 'textarea{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;font-family:inherit}' +
+    '.smsbtn{display:inline-block;padding:9px 14px;border-radius:10px;background:#16a34a;color:#fff;text-decoration:none;font-size:14px}' +
+    '.smsbtn.done{background:#94a3b8}.rowline{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:14px}' +
+    '.mini{width:auto;margin:0;padding:6px 10px;font-size:13px;background:#fee2e2;color:#991b1b}';
+  document.head.appendChild(css);
+
+  const sec = document.createElement('section');
+  sec.className = 'screen'; sec.id = 's-data';
+  sec.innerHTML =
+    '<h2>Данные школы и SMS</h2>' +
+    '<p class="note">Телефоны хранятся только в этом телефоне и не отправляются ИИ и в интернет.</p>' +
+    '<div class="card"><b>Учителя</b>' +
+    '<label>ФИО</label><input id="d-t-name">' +
+    '<label>Телефон</label><input id="d-t-phone" type="tel" placeholder="+993 6X XXXXXX">' +
+    '<label>Предмет</label><input id="d-t-subj">' +
+    '<button id="d-t-add">Добавить учителя</button><div id="d-t-list"></div></div>' +
+    '<div class="card"><b>Родители по классам</b>' +
+    '<p class="note">Одна строка = один родитель: Класс; Телефон; Имя ученика (необязательно). Пример: 5Б; +99361000000; Айлар</p>' +
+    '<textarea id="d-p-text" rows="5"></textarea>' +
+    '<button id="d-p-add">Загрузить список</button><div id="d-p-sum" class="note"></div></div>' +
+    '<div class="card"><b>SMS-рассылка</b>' +
+    '<label>Кому</label><select id="s-to"></select>' +
+    '<label>Текст сообщения</label><textarea id="s-text" rows="4"></textarea>' +
+    '<div id="s-count" class="note"></div>' +
+    '<button id="s-prep">Подготовить рассылку</button><div id="s-list"></div></div>' +
+    '<button class="secondary" id="d-back">Назад</button>';
+  const lastScript = document.body.querySelector('script');
+  document.body.insertBefore(sec, lastScript);
+
+  const key = () => 'schoolos:data:' + (state.school || '');
+  let db = {teachers: [], parents: []};
+  function load(){ try { db = JSON.parse(localStorage.getItem(key())) || {teachers: [], parents: []}; } catch(e) { db = {teachers: [], parents: []}; } }
+  function save(){ try { localStorage.setItem(key(), JSON.stringify(db)); } catch(e) { alert('Не удалось сохранить данные на этом телефоне'); } }
+  function phone(s){
+    const d = String(s || '').replace(/\D/g, '');
+    if (d.length === 8 && d[0] === '6') return '+993' + d;
+    if (d.length === 11 && d.startsWith('993')) return '+' + d;
+    if (String(s).trim().startsWith('+') && d.length >= 10 && d.length <= 15) return '+' + d;
+    return null;
+  }
+  function el(tag, text, cls){ const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+
+  function renderTeachers(){
+    const box = $('d-t-list'); box.innerHTML = '';
+    db.teachers.forEach((t, i) => {
+      const r = el('div', null, 'rowline'); r.appendChild(el('span', t.name + (t.subj ? ' (' + t.subj + ')' : '') + ' ' + t.phone));
+      const b = el('button', 'Удалить', 'mini'); b.onclick = () => { db.teachers.splice(i, 1); save(); renderAll(); };
+      r.appendChild(b); box.appendChild(r);
+    });
+    if (!db.teachers.length) box.appendChild(el('p', 'Пока нет учителей', 'note'));
+  }
+  function classes(){ return Array.from(new Set(db.parents.map(p => p.cls))).sort(); }
+  function renderParents(){
+    const c = classes();
+    $('d-p-sum').textContent = db.parents.length ? ('Родителей: ' + db.parents.length + '. Классы: ' + c.map(x => x + ' (' + db.parents.filter(p => p.cls === x).length + ')').join(', ')) : 'Список пока пуст';
+  }
+  function renderTo(){
+    const s = $('s-to'); s.innerHTML = '';
+    const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); };
+    add('teachers', 'Все учителя (' + db.teachers.length + ')');
+    add('parents', 'Все родители (' + db.parents.length + ')');
+    classes().forEach(c => add('cls:' + c, 'Родители ' + c + ' (' + db.parents.filter(p => p.cls === c).length + ')'));
+  }
+  function renderAll(){ renderTeachers(); renderParents(); renderTo(); $('s-list').innerHTML = ''; }
+
+  $('d-t-add').onclick = () => {
+    const n = $('d-t-name').value.trim(), p = phone($('d-t-phone').value);
+    if (!n) { alert('Введите ФИО'); return; }
+    if (!p) { alert('Телефон не распознан. Пример: +993 61 123456'); return; }
+    db.teachers.push({name: n, phone: p, subj: $('d-t-subj').value.trim()}); save();
+    $('d-t-name').value = ''; $('d-t-phone').value = ''; $('d-t-subj').value = ''; renderAll();
+  };
+  $('d-p-add').onclick = () => {
+    let ok = 0, bad = 0;
+    $('d-p-text').value.split('\n').forEach(line => {
+      if (!line.trim()) return;
+      const a = line.split(/[;\t,]/).map(x => x.trim());
+      const p = phone(a[1]);
+      if (!a[0] || !p) { bad++; return; }
+      if (!db.parents.some(x => x.cls === a[0] && x.phone === p)) db.parents.push({cls: a[0], phone: p, child: a[2] || ''});
+      ok++;
+    });
+    save(); $('d-p-text').value = ''; renderAll();
+    alert('Добавлено строк: ' + ok + (bad ? '. Не распознано: ' + bad + ' (проверьте класс и телефон)' : ''));
+  };
+  $('s-text').oninput = () => {
+    const n = $('s-text').value.length;
+    $('s-count').textContent = 'Символов: ' + n + ' (кириллица и туркменские буквы: ' + Math.max(1, Math.ceil(n / 70)) + ' SMS на каждого)';
+  };
+  $('s-prep').onclick = () => {
+    const text = $('s-text').value.trim();
+    if (!text) { alert('Введите текст сообщения'); return; }
+    const v = $('s-to').value; let list = [];
+    if (v === 'teachers') list = db.teachers.map(t => ({name: t.name, phone: t.phone}));
+    else if (v === 'parents') list = db.parents.map(p => ({name: p.cls + (p.child ? ', ' + p.child : ''), phone: p.phone}));
+    else list = db.parents.filter(p => 'cls:' + p.cls === v).map(p => ({name: p.cls + (p.child ? ', ' + p.child : ''), phone: p.phone}));
+    const box = $('s-list'); box.innerHTML = '';
+    if (!list.length) { box.appendChild(el('p', 'Нет получателей', 'note')); return; }
+    let sent = 0; const head = el('p', 'Получателей: ' + list.length + '. Нажимайте «SMS» по очереди: откроется ваше приложение SMS с готовым текстом, останется нажать «Отправить».', 'note');
+    const prog = el('p', 'Отправлено: 0 из ' + list.length, 'note');
+    box.appendChild(head); box.appendChild(prog);
+    list.forEach(r => {
+      const row = el('div', null, 'rowline'); row.appendChild(el('span', r.name + ' ' + r.phone));
+      const a = el('a', 'SMS', 'smsbtn'); a.href = 'sms:' + r.phone + '?body=' + encodeURIComponent(text);
+      a.onclick = () => { if (!a.classList.contains('done')) { a.classList.add('done'); a.textContent = '✓ SMS'; sent++; prog.textContent = 'Отправлено: ' + sent + ' из ' + list.length; } };
+      row.appendChild(a); box.appendChild(row);
+    });
+    const cp = el('button', 'Скопировать все номера', 'secondary');
+    cp.onclick = () => { const t = list.map(r => r.phone).join(', '); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alert('Номера скопированы'), () => prompt('Скопируйте номера:', t)); };
+    box.appendChild(cp);
+    try { pending.log.push('Подготовлена SMS-рассылка: ' + list.length + ' получателей'); if (state.role === 'Директор') renderDirector(); } catch(e) {}
+  };
+  $('d-back').onclick = () => show(state.role === 'Директор' ? 's-director' : 's-home');
+
+  const ALLOWED = ['Директор', 'Завуч', 'Классный руководитель'];
+  function openData(){ load(); renderAll(); $('s-text').oninput(); show('s-data'); }
+  ['s-home', 's-director'].forEach(id => {
+    const s = $(id); if (!s) return;
+    const b = el('button', 'Данные школы и SMS-рассылка'); b.className = 'datab'; b.onclick = openData;
+    s.insertBefore(b, s.lastElementChild);
+  });
+  const _show = show;
+  show = function(id){ _show(id); document.querySelectorAll('.datab').forEach(b => { b.style.display = ALLOWED.includes(state.role) ? '' : 'none'; }); };
+})();</script>
 </body>
 </html>
